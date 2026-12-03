@@ -25,11 +25,14 @@ Share which profession recipes you know with your guild, and look up who can cra
 - `/anvil clear` - forget all guildmates' data (keeps yours)
 - `/anvil minimap` - show/hide the minimap button
 - `/anvil status` - show what's saved and syncing (handy if something seems off)
+- `/anvil who` - show which guildmates run the addon this session, and their version
 - `/anvil debug` - show every sync message and profession scan in chat (turn it on for both players when testing)
 
 ## How it works
 Data is saved in your SavedVariables, so you can see guildmates' recipes even when they're offline.
 When someone logs in, the addon asks everyone online what they have, and only fetches lists that are new or changed.
+Guildmates also pass on what they've saved for people who are offline, so you get someone's recipes even if you're never online at the same time as them.
+If part of a transfer gets lost, the addon asks again by itself.
 It sends quietly in the background (about one message per second) and pauses in combat.
 
 ## For developers
@@ -44,10 +47,15 @@ SoggyAnvil/
 ```
 
 - **Testing:** copy the `SoggyAnvil` folder into `World of Warcraft\_forever_\Interface\AddOns\`, then `/reload` in game after each change. `/anvil status` shows what's saved and syncing.
-- **Sync protocol:** described at the top of `Core.lua`. If you change the message format, also change `PREFIX` in `Core.lua`, so old and new versions don't mix their data.
+- **Sync tests without the game:** `tests/sync_sim.lua` fakes the game API and the guild channel and plays out logins, logouts and lost messages. Run it from the repo root with Lua 5.1: `lua5.1 tests/sync_sim.lua`.
+- **Sync protocol:** described at the top of `Core.lua`. Adding a new message type or an extra field at the end of a message is fine, since older versions ignore both. If you change what existing fields mean, also change `PREFIX` in `Core.lua`, so old and new versions don't mix their data.
 - **Release zip:** zip the `SoggyAnvil` folder itself (so the zip contains `SoggyAnvil\SoggyAnvil.toc`).
 
 ## Troubleshooting
-If guildmates can't see each other's recipes: both run the latest version (old and new versions ignore each other), both type `/anvil debug`, then open a profession window. You should see `-> guild:` and `<- Name:` lines. Send those lines when reporting a bug.
+If guildmates can't see each other's recipes:
+1. Type `/anvil who`. It lists the guildmates the addon has heard from, with their version. 1.0 can't talk to 1.1 or newer, so everyone needs at least 1.1, and 1.2 is best.
+2. Each person has to open their profession windows once with the addon installed. Until they do, there is nothing to share.
+3. Type `/anvil status`. If "failed" keeps going up, or the addon says it can't send to the guild, the game is blocking addon messages for you. That can happen inside instances during boss fights, and on some account types.
+4. Both type `/anvil debug`, then open a profession window. You should see `-> guild:` and `<- Name:` lines. Send those lines when reporting a bug.
 
 Idea list: reagents in tooltips, a button on the profession window, an "online crafter" alert, crafting request board.
