@@ -44,6 +44,8 @@ When someone logs in, the addon asks everyone online what they have, and only fe
 It sends quietly in the background (about one message per second) and pauses in combat.
 If a message gets lost, it asks again for just the missing pieces. Every ~10 minutes everyone repeats a short
 "here's what I have", so anything missed gets picked up later.
+Guildmates also pass on what they've saved for people who are offline, so you get someone's recipes even if you're
+never online at the same time as them. (Craft orders are only sent by the people in them, so nobody can fake one.)
 
 Characters are saved under their full name ("Name Surname" on WoW Forever), matching the guild list.
 Newer versions keep working with 1.1 and 1.2, but everyone should run the latest version.
@@ -61,6 +63,9 @@ SoggyAnvil/
 ```
 
 - **Testing:** copy the `SoggyAnvil` folder into `World of Warcraft\_forever_\Interface\AddOns\`, then `/reload` in game after each change. `/anvil status` shows what's saved and syncing.
+- **Sync tests without the game:** `tests/sync_sim.lua` fakes the game API and the guild channel and plays out logins,
+  logouts, lost messages and mixed versions. Run it from the repo root with Lua 5.1: `lua5.1 tests/sync_sim.lua`
+  (add a folder with an older `Core.lua` as a second argument to test old and new versions together).
 - **Sync protocol:** described at the top of `Core.lua`. Older versions ignore message types they don't know, so new message types are fine. If you change the format of an existing message, also change `PREFIX` in `Core.lua`, so old and new versions don't mix their data.
 - **Release zip:** zip the `SoggyAnvil` folder itself (so the zip contains `SoggyAnvil\SoggyAnvil.toc`).
 
