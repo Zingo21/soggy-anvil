@@ -2,13 +2,19 @@
 --
 -- How syncing works (all over the hidden GUILD addon channel):
 --   R                                  "roll call" - everyone online announces what they have
---   V^char^prof^ts^skill^max           "I have data for char/prof, last changed at ts"
+--   V^char^prof^ts^skill^max^f         "I have data for char/prof, last changed at ts"
+--                                      (f = "1" if I can also send what each recipe makes)
 --   Q^char^prof                        "please send char/prof" (only sent if your copy is older)
+--   Q^char^prof^i                      "please send only the crafted items for char/prof"
 --   D^char^prof^ts^skill^max^i^n^ids   one chunk (i of n) of the recipe list
+--   I^char^prof^ts^i^n^items           one chunk (i of n) of the crafted item IDs, one per
+--                                      recipe in the same order as D, empty if it makes no item
 --   L^char^prof1,prof2                 the full list of professions that char currently has
 --
 -- Recipe IDs are spell IDs sent in base 36 to keep messages short. If an ID can't be
 -- found (some Classic recipes), the recipe name is sent instead, prefixed with "~".
+-- Item IDs are base 36 too. Versions before 1.1 ignore I and the extra V/Q fields, so
+-- old and new versions can share the same PREFIX.
 
 local ADDON, ns = ...
 _G.SoggyAnvil = ns
@@ -123,6 +129,36 @@ local function SortTokens(a, b)
     return a < b
 end
 
+local function ItemIDFromLink(link)
+    if type(link) ~= "string" then return nil end
+    local id = link:match("item:(%d+)")
+    return id and tonumber(id)
+end
+ns.ItemIDFromLink = ItemIDFromLink
+
+-- Splits "a,,b" into { "a", "", "b" } (keeps empty entries, unlike gmatch("[^,]+")).
+local function SplitKeepEmpty(s)
+    local out = {}
+    for part in (s .. ","):gmatch("([^,]*),") do out[#out + 1] = part end
+    return out
+end
+
+-- Packs strings into comma-separated chunks that each fit in `budget` characters.
+local function ChunkList(strs, budget)
+    local chunks, cur, curLen = {}, {}, 0
+    for _, s in ipairs(strs) do
+        local add = #s + (#cur > 0 and 1 or 0)
+        if curLen + add > budget and #cur > 0 then
+            chunks[#chunks + 1] = concat(cur, ",")
+            cur, curLen, add = {}, 0, #s
+        end
+        cur[#cur + 1] = s
+        curLen = curLen + add
+    end
+    chunks[#chunks + 1] = concat(cur, ",")
+    return chunks
+end
+
 ---------------------------------------------------------------------------
 -- Database
 ---------------------------------------------------------------------------
@@ -161,6 +197,28 @@ function ns.IsOnline(key)
     return r and r.online
 end
 
+-- itemID -> list of character keys that can craft it. Rebuilt on demand after any change.
+local itemIndex
+function ns.CraftersForItem(itemID)
+    if not DB or not itemID then return nil end
+    if not itemIndex then
+        itemIndex = {}
+        for _, v in ipairs(ns.VisibleChars()) do
+            for _, p in pairs(v.c.profs) do
+                for _, item in pairs(p.items or {}) do
+                    local list = itemIndex[item]
+                    if not list then
+                        list = {}
+                        itemIndex[item] = list
+                    end
+                    if list[#list] ~= v.key then list[#list + 1] = v.key end
+                end
+            end
+        end
+    end
+    return itemIndex[itemID]
+end
+
 ---------------------------------------------------------------------------
 -- Timers
 ---------------------------------------------------------------------------
@@ -176,6 +234,7 @@ end
 ns.Debounce = Debounce
 
 local function RefreshUISoon()
+    itemIndex = nil
     Debounce("ui", 0.3, function() if ns.RefreshUI then ns.RefreshUI() end end)
 end
 
@@ -220,32 +279,35 @@ local function ProcessQueue()
     end
 end
 
-local function SendProf(char, prof)
+local function QueueChunks(doneKey, head, strs)
+    local chunks = ChunkList(strs, MAX_MSG - #head - 8)
+    queuedData[doneKey] = true
+    local total = #chunks
+    for i, chunk in ipairs(chunks) do
+        dataQ[#dataQ + 1] = { msg = head .. i .. "^" .. total .. "^" .. chunk, done = (i == total) and doneKey or nil }
+    end
+end
+
+local function SendProf(char, prof, itemsOnly)
     local key = char .. "^" .. prof
-    if queuedData[key] then return end
     local c = DB.chars[char]
     local p = c and c.profs[prof]
     if not p then return end
+    local recipes = p.recipes or {}
 
-    local head = ("D^%s^%s^%d^%d^%d^"):format(char, prof, p.ts or 0, p.skill or 0, p.max or 0)
-    local budget = MAX_MSG - #head - 8
-    local chunks, cur, curLen = {}, {}, 0
-    for _, t in ipairs(p.recipes or {}) do
-        local s = EncodeToken(t)
-        local add = #s + (curLen > 0 and 1 or 0)
-        if curLen + add > budget and #cur > 0 then
-            chunks[#chunks + 1] = concat(cur, ",")
-            cur, curLen, add = {}, 0, #s
-        end
-        cur[#cur + 1] = s
-        curLen = curLen + add
+    if not itemsOnly and not queuedData[key .. "^D"] then
+        local strs = {}
+        for i, t in ipairs(recipes) do strs[i] = EncodeToken(t) end
+        QueueChunks(key .. "^D", ("D^%s^%s^%d^%d^%d^"):format(char, prof, p.ts or 0, p.skill or 0, p.max or 0), strs)
     end
-    chunks[#chunks + 1] = concat(cur, ",")
 
-    queuedData[key] = true
-    local total = #chunks
-    for i, chunk in ipairs(chunks) do
-        dataQ[#dataQ + 1] = { msg = head .. i .. "^" .. total .. "^" .. chunk, done = (i == total) and key or nil }
+    if p.items and not queuedData[key .. "^I"] then
+        local strs = {}
+        for i, t in ipairs(recipes) do
+            local item = p.items[TokenKey(t)]
+            strs[i] = item and EncodeToken(item) or ""
+        end
+        QueueChunks(key .. "^I", ("I^%s^%s^%d^"):format(char, prof, p.ts or 0), strs)
     end
 end
 
@@ -253,7 +315,7 @@ local function Announce(char, prof)
     local c = DB.chars[char]
     local p = c and c.profs[prof]
     if not p or not IsInGuild() then return end
-    QueueCtrl(("V^%s^%s^%d^%d^%d"):format(char, prof, p.ts or 0, p.skill or 0, p.max or 0))
+    QueueCtrl(("V^%s^%s^%d^%d^%d^%s"):format(char, prof, p.ts or 0, p.skill or 0, p.max or 0, p.items and "1" or "0"))
 end
 
 local function AnnounceAll()
@@ -271,7 +333,15 @@ end
 ---------------------------------------------------------------------------
 -- Storing my own scans
 ---------------------------------------------------------------------------
-function ns.StoreMine(prof, skill, max, list, merge)
+local function SameItems(a, b)
+    if not a or not b then return false end
+    for k, v in pairs(a) do if b[k] ~= v then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+
+-- items: optional map of TokenKey(recipe) -> item ID that the recipe creates.
+function ns.StoreMine(prof, skill, max, list, merge, items)
     if not prof or prof == "" then return end
     prof = CleanName(prof)
     if not ns.guild and IsInGuild() then ns.guild = GetGuildInfo("player") end
@@ -314,6 +384,18 @@ function ns.StoreMine(prof, skill, max, list, merge)
         p.skill, p.max = skill, max
         changed = true
     end
+    -- Item IDs don't bump ts: guildmates who have this ts but no items ask for just the
+    -- items when they see the "1" flag in our next V message.
+    local newItems, oldItems = {}, p.items
+    for _, t in ipairs(out) do
+        local k = TokenKey(t)
+        local item = (items and items[k]) or (merge and oldItems and oldItems[k])
+        if item then newItems[k] = item end
+    end
+    if not SameItems(oldItems, newItems) then
+        p.items = newItems
+        changed = true
+    end
     if changed then
         Debounce("announce:" .. prof, 5, function() Announce(myKey, prof) end)
         RefreshUISoon()
@@ -329,6 +411,18 @@ local function TokenFromLink(link, name)
         if id then return tonumber(id) end
     end
     if name and name ~= "" then return CleanName(name) end
+end
+
+local function RetailOutputItem(id)
+    local T = C_TradeSkillUI
+    if T.GetRecipeSchematic then
+        local ok, s = pcall(T.GetRecipeSchematic, id, false)
+        if ok and s and s.outputItemID then return s.outputItemID end
+    end
+    if T.GetRecipeItemLink then
+        local ok, link = pcall(T.GetRecipeItemLink, id)
+        if ok then return ItemIDFromLink(link) end
+    end
 end
 
 local function ScanRetail()
@@ -367,12 +461,15 @@ local function ScanRetail()
         end
     end
     ns.scanRetries = 0
-    local learned = {}
+    local learned, items = {}, {}
     for _, id in ipairs(ids) do
         local r = T.GetRecipeInfo(id)
-        if r and r.learned then learned[#learned + 1] = id end
+        if r and r.learned then
+            learned[#learned + 1] = id
+            items[TokenKey(id)] = RetailOutputItem(id)
+        end
     end
-    ns.StoreMine(info.professionName, skill, max, learned, false)
+    ns.StoreMine(info.professionName, skill, max, learned, false, items)
 end
 
 local function ScanClassicTrade()
@@ -392,33 +489,41 @@ local function ScanClassicTrade()
         end
     end
 
-    local list = {}
+    local list, items = {}, {}
     for i = 1, n do
         local rname, rtype = GetTradeSkillInfo(i)
         if rname and rtype ~= "header" and rtype ~= "subheader" then
             local link = GetTradeSkillRecipeLink and GetTradeSkillRecipeLink(i)
             local tok = TokenFromLink(link, rname)
-            if tok then list[#list + 1] = tok end
+            if tok then
+                list[#list + 1] = tok
+                items[TokenKey(tok)] = ItemIDFromLink(GetTradeSkillItemLink and GetTradeSkillItemLink(i))
+            end
         end
     end
     -- merge=true: search/"have materials" filters can hide recipes, so never drop known ones.
-    ns.StoreMine(name, rank or 0, max or 0, list, true)
+    ns.StoreMine(name, rank or 0, max or 0, list, true, items)
 end
 
 local function ScanClassicCraft()
     if not GetCraftDisplaySkillLine or not GetNumCrafts then return end
     local name, rank, max = GetCraftDisplaySkillLine()
     if not name then return end -- e.g. Beast Training
-    local list = {}
+    local list, items = {}, {}
     for i = 1, GetNumCrafts() do
         local cname, _, ctype = GetCraftInfo(i)
         if cname and ctype ~= "header" then
-            local link = (GetCraftRecipeLink and GetCraftRecipeLink(i)) or (GetCraftItemLink and GetCraftItemLink(i))
+            local itemLink = GetCraftItemLink and GetCraftItemLink(i)
+            local link = (GetCraftRecipeLink and GetCraftRecipeLink(i)) or itemLink
             local tok = TokenFromLink(link, cname)
-            if tok then list[#list + 1] = tok end
+            if tok then
+                list[#list + 1] = tok
+                -- Enchants give an enchant: link here, so only things like wands and oils get an item.
+                items[TokenKey(tok)] = ItemIDFromLink(itemLink)
+            end
         end
     end
-    ns.StoreMine(name, rank or 0, max or 0, list, true)
+    ns.StoreMine(name, rank or 0, max or 0, list, true, items)
 end
 
 local function Scan()
@@ -454,12 +559,12 @@ end
 ---------------------------------------------------------------------------
 -- Receiving
 ---------------------------------------------------------------------------
-local incoming = {}
+local incoming, incomingItems, pendingItems = {}, {}, {}
 local seenQ = {}
 local lastRollReply = 0
 
-local function RequestProf(char, prof)
-    local key = char .. "^" .. prof
+local function RequestProf(char, prof, itemsOnly)
+    local key = char .. "^" .. prof .. (itemsOnly and "^i" or "")
     -- Small random delay so that if several people need it, only one asks.
     Debounce("req:" .. key, 1 + math.random() * 3, function()
         local t = seenQ[key]
@@ -467,6 +572,23 @@ local function RequestProf(char, prof)
         seenQ[key] = GetTime()
         QueueCtrl("Q^" .. key)
     end)
+end
+
+-- Turns the comma list from I messages into p.items. Returns false if it doesn't match p.recipes.
+local function ApplyItems(p, full)
+    local recipes = p.recipes or {}
+    local parts = SplitKeepEmpty(full)
+    if #recipes == 0 and full == "" then parts = {} end
+    if #parts ~= #recipes then return false end
+    local items = {}
+    for i, s in ipairs(parts) do
+        if s ~= "" then
+            local id = tonumber(s, 36)
+            if id then items[TokenKey(recipes[i])] = id end
+        end
+    end
+    p.items = items
+    return true
 end
 
 local handlers = {}
@@ -477,7 +599,7 @@ handlers.R = function()
     C_Timer.After(1 + math.random() * 5, AnnounceAll)
 end
 
-handlers.V = function(sender, char, prof, ts, skill, max)
+handlers.V = function(sender, char, prof, ts, skill, max, hasItems)
     ts, skill, max = tonumber(ts), tonumber(skill), tonumber(max)
     if not char or not prof or not ts or DB.mine[char] then return end
     local c = ns.GetChar(char, true)
@@ -488,15 +610,22 @@ handlers.V = function(sender, char, prof, ts, skill, max)
             p.skill, p.max = skill, max
             RefreshUISoon()
         end
+        -- Same recipes, but we got them from a version that didn't send crafted items.
+        if p.ts == ts and not p.items and hasItems == "1" then
+            RequestProf(char, prof, true)
+        end
         return
     end
     RequestProf(char, prof)
 end
 
-handlers.Q = function(sender, char, prof)
+handlers.Q = function(sender, char, prof, what)
     if not char or not prof then return end
-    seenQ[char .. "^" .. prof] = GetTime()
-    if DB.mine[char] then SendProf(char, prof) end
+    local key = char .. "^" .. prof
+    local itemsOnly = what == "i"
+    seenQ[key .. "^i"] = GetTime() -- a full request also brings the items
+    if not itemsOnly then seenQ[key] = GetTime() end
+    if DB.mine[char] then SendProf(char, prof, itemsOnly) end
 end
 
 handlers.L = function(sender, char, list)
@@ -540,8 +669,44 @@ handlers.D = function(sender, char, prof, ts, skill, max, idx, total, data)
         end
     end
     c.guild, c.owner, c.updated = ns.guild, sender, GetServerTime()
-    c.profs[prof] = { ts = ts, skill = skill, max = max, recipes = recipes }
+    p = { ts = ts, skill = skill, max = max, recipes = recipes }
+    c.profs[prof] = p
+    local pend = pendingItems[key]
+    if pend then
+        pendingItems[key] = nil
+        ApplyItems(p, pend.full)
+    end
     RefreshUISoon()
+end
+
+handlers.I = function(sender, char, prof, ts, idx, total, data)
+    ts, idx, total = tonumber(ts), tonumber(idx), tonumber(total)
+    if not char or not prof or not ts or not idx or not total or DB.mine[char] then return end
+    if idx < 1 or idx > total then return end
+    local c = DB.chars[char]
+    local p = c and c.profs[prof]
+    if p and p.ts and p.ts > ts then return end
+
+    local key = char .. "^" .. prof .. "^" .. ts
+    local buf = incomingItems[key]
+    if not buf then
+        buf = { parts = {}, n = 0, t = GetTime() }
+        incomingItems[key] = buf
+    end
+    if buf.parts[idx] == nil then
+        buf.parts[idx] = data or ""
+        buf.n = buf.n + 1
+    end
+    if buf.n < total then return end
+
+    incomingItems[key] = nil
+    local full = concat(buf.parts, ",", 1, total)
+    if p and p.ts == ts then
+        if ApplyItems(p, full) then RefreshUISoon() end
+    else
+        -- The recipe list for this ts hasn't finished arriving yet; D picks this up.
+        pendingItems[key] = { full = full, t = GetTime() }
+    end
 end
 
 local function OnAddonMessage(prefix, msg, channel, sender)
@@ -556,8 +721,10 @@ end
 -- Forget half-received transfers after 2 minutes.
 local function CleanIncoming()
     local now = GetTime()
-    for k, b in pairs(incoming) do
-        if now - b.t > 120 then incoming[k] = nil end
+    for _, tbl in ipairs({ incoming, incomingItems, pendingItems }) do
+        for k, b in pairs(tbl) do
+            if now - b.t > 120 then tbl[k] = nil end
+        end
     end
 end
 
@@ -565,6 +732,7 @@ end
 -- Guild roster
 ---------------------------------------------------------------------------
 local Startup
+local started = false -- must be declared before RebuildRoster, which reads it
 local function RebuildRoster()
     wipe(ns.roster)
     ns.rosterHasOffline = false
@@ -594,7 +762,6 @@ function ns.Sync()
     AnnounceAll()
 end
 
-local started = false
 function Startup()
     ns.guild = IsInGuild() and GetGuildInfo("player") or nil
     if not ns.guild then return end
@@ -673,12 +840,17 @@ SlashCmdList.SOGGYANVIL = function(msg)
         for _, v in ipairs(ns.VisibleChars()) do
             n = n + 1
             for prof, p in pairs(v.c.profs) do
-                ns.Print(("  %s - %s: %d recipes"):format(v.key, prof, #(p.recipes or {})))
+                local items = 0
+                for _ in pairs(p.items or {}) do items = items + 1 end
+                ns.Print(("  %s - %s: %d recipes, %d known crafted items"):format(v.key, prof, #(p.recipes or {}), items))
             end
         end
         if n == 0 then ns.Print("  No recipes saved yet. Open a profession window.") end
     elseif msg == "minimap" then
         ns.ToggleMinimapButton()
+    elseif msg == "tooltip" then
+        DB.hideItemTooltip = not DB.hideItemTooltip
+        ns.Print(DB.hideItemTooltip and "Item tooltips won't show guild crafters." or "Item tooltips now show guild crafters.")
     elseif msg:match("^search ") then
         ns.ShowUI(msg:match("^search (.+)"))
     else
@@ -688,6 +860,7 @@ SlashCmdList.SOGGYANVIL = function(msg)
         ns.Print("  /anvil sync - ask the guild for fresh data")
         ns.Print("  /anvil clear - forget all guildmates' data (keeps yours)")
         ns.Print("  /anvil minimap - show/hide the minimap button")
+        ns.Print("  /anvil tooltip - show/hide guild crafters on item tooltips")
         ns.Print("  /anvil status - show what's saved and syncing")
     end
 end

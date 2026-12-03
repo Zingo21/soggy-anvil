@@ -17,6 +17,8 @@ Share which profession recipes you know with your guild, and look up who can cra
   - Sidebar: switch between Recipes and Members, or pick a profession.
   - Hover a recipe to see everyone who can craft it.
   - Click a recipe to whisper an online crafter; Shift-click to link it in chat.
+- **Item tooltips:** hover any item (in your bags, the auction house, a chat link) and the tooltip lists guildmates who can craft it, online people first. Turn it off with `/anvil tooltip`.
+  Guildmates show up here once they've opened their profession windows with version 1.1 or newer.
 
 ## Commands
 - `/anvil` - open/close the window
@@ -24,6 +26,7 @@ Share which profession recipes you know with your guild, and look up who can cra
 - `/anvil sync` - ask guildmates for fresh data
 - `/anvil clear` - forget all guildmates' data (keeps yours)
 - `/anvil minimap` - show/hide the minimap button
+- `/anvil tooltip` - show/hide guild crafters on item tooltips
 - `/anvil status` - show what's saved and syncing (handy if something seems off)
 
 ## How it works
@@ -40,10 +43,11 @@ SoggyAnvil/
   Core.lua         saving your recipes, guild sync over the hidden addon channel, slash commands
   UI.lua           the main window (sidebar, search, list, tooltips)
   Minimap.lua      the minimap button
+  Tooltip.lua      guild crafters on item tooltips
 ```
 
 - **Testing:** copy the `SoggyAnvil` folder into `World of Warcraft\_forever_\Interface\AddOns\`, then `/reload` in game after each change. `/anvil status` shows what's saved and syncing.
-- **Sync protocol:** described at the top of `Core.lua`. If you change the message format, also change `PREFIX` in `Core.lua`, so old and new versions don't mix their data.
+- **Sync protocol:** described at the top of `Core.lua`. Adding a new message type or an extra field at the end of a message is fine, since older versions ignore both. If you change what existing fields mean, also change `PREFIX` in `Core.lua`, so old and new versions don't mix their data.
 - **Release zip:** zip the `SoggyAnvil` folder itself (so the zip contains `SoggyAnvil\SoggyAnvil.toc`).
 
 Idea list: reagents in tooltips, a button on the profession window, an "online crafter" alert, crafting request board.

@@ -157,6 +157,8 @@ local function ColoredName(key)
     return "|cff40ff40" .. short .. "|r"
 end
 
+ns.ShortName, ns.ColoredName = ShortName, ColoredName
+
 local function SortCrafters(a, b)
     local oa, ob = ns.IsOnline(a) and 1 or 0, ns.IsOnline(b) and 1 or 0
     if oa ~= ob then return oa > ob end
