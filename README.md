@@ -28,10 +28,19 @@ Share which profession recipes you know with your guild, and look up who can cra
 - `/anvil minimap` - show/hide the minimap button
 - `/anvil tooltip` - show/hide guild crafters on item tooltips
 - `/anvil status` - show what's saved and syncing (handy if something seems off)
+- `/anvil who` - show which guildmates run the addon this session, and their version
+
+## If you don't see your guildmates
+1. Make sure everyone has the same, newest version. Version 1.0 has a bug that floods the guild with "roll calls", which can keep recipe lists from ever getting through. `/anvil who` shows who runs which version.
+2. Each person has to open their profession windows once with the addon installed. Until they do, there is nothing to share.
+3. Type `/anvil sync`, wait a minute, then look again.
+4. Type `/anvil status`. If "failed" keeps going up, or the addon says it can't send to the guild, the game is blocking addon messages for you. That can happen inside instances during boss fights, and on some account types.
 
 ## How it works
 Data is saved in your SavedVariables, so you can see guildmates' recipes even when they're offline.
 When someone logs in, the addon asks everyone online what they have, and only fetches lists that are new or changed.
+Guildmates also pass on what they've saved for people who are offline, so you get someone's recipes even if you're never online at the same time as them.
+If part of a transfer gets lost, the addon asks again by itself.
 It sends quietly in the background (about one message per second) and pauses in combat.
 
 ## For developers
@@ -47,6 +56,7 @@ SoggyAnvil/
 ```
 
 - **Testing:** copy the `SoggyAnvil` folder into `World of Warcraft\_forever_\Interface\AddOns\`, then `/reload` in game after each change. `/anvil status` shows what's saved and syncing.
+- **Sync tests without the game:** `tests/` has simulations that fake the game API and the guild channel and play out logins, logouts and lost messages. Run them from the repo root with Lua 5.1: `lua5.1 tests/sync_sim.lua` and `lua5.1 tests/classic_sim.lua`.
 - **Sync protocol:** described at the top of `Core.lua`. Adding a new message type or an extra field at the end of a message is fine, since older versions ignore both. If you change what existing fields mean, also change `PREFIX` in `Core.lua`, so old and new versions don't mix their data.
 - **Release zip:** zip the `SoggyAnvil` folder itself (so the zip contains `SoggyAnvil\SoggyAnvil.toc`).
 
