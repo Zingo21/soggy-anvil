@@ -190,10 +190,20 @@ SoggyAnvil/
   Quests.lua       the time-gated quest list, reset timers and turn-in tracking
   UI.lua           the main window (sidebar, search, list, tooltips)
   Minimap.lua      the minimap button
+tests/
+  run.sh           runs every check below (GitHub runs it on each pull request)
+  sync_sim.lua     a fake game and guild channel that plays out logins, logouts and lost messages
+.luacheckrc        which game functions and globals the addon may use
 ```
 
 - **Testing:** copy the `SoggyAnvil` folder into `World of Warcraft\_forever_\Interface\AddOns\`, then `/reload` after each change.
   `/anvil status` shows what's saved and syncing.
+- **Checks:** every pull request runs `tests/run.sh` on GitHub, and it has to pass. It runs luacheck (typos and
+  a forgotten `local`), checks that the `.toc` version went up when anything in `SoggyAnvil/` changed, and runs
+  the sync simulation, also against the version in `main`, so old and new versions still work together.
+  To run it yourself you need Lua 5.1 and luacheck (on Linux or WSL: `sudo apt install lua5.1 lua-check`), then
+  `bash tests/run.sh`. If luacheck says "accessing undefined variable" for a game function you just started
+  using, add its name to `read_globals` in `.luacheckrc`.
 - **Sync protocol:** described at the top of `Core.lua`. Older versions ignore message types they don't know,
   so adding new ones is fine. If you change the format of an existing message, also change `PREFIX` in `Core.lua`
   so old and new versions don't mix data.
