@@ -3,6 +3,7 @@
 #   1. luacheck: typos and accidental globals (a forgotten "local")
 #   2. version: if anything in SoggyAnvil/ changed, the .toc version must be higher than before
 #   3. sync simulation: fake guildmates logging in and out, also together with the version guildmates run now
+#   4. addon test: every file loads in a fake game, and the profession window button works
 #
 # Usage, from anywhere in the repo:   bash tests/run.sh [base]
 # base = the git ref to compare with (default: origin/main). Needs lua5.1 and luacheck.
@@ -51,6 +52,10 @@ if git show "$base:SoggyAnvil/Core.lua" > "$old_dir/Core.lua" 2>/dev/null; then
 else
     lua5.1 tests/sync_sim.lua SoggyAnvil || failed=1
 fi
+
+echo
+echo "== 4. addon test"
+lua5.1 tests/addon_test.lua SoggyAnvil || failed=1
 
 echo
 if [ "$failed" -ne 0 ]; then

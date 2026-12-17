@@ -820,6 +820,7 @@ local function TokenFromLink(link, name)
     end
     if name and name ~= "" then return CleanName(name) end
 end
+ns.TokenFromLink = TokenFromLink
 
 -- Skill level from the character's profession list (works even when the window's info is 0).
 local function SkillFromProfessions(profName)

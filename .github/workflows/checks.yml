@@ -1,4 +1,4 @@
-# Runs tests/run.sh (luacheck, version check, sync simulation) on every pull request and on pushes to main.
+# Runs tests/run.sh (luacheck, version check, sync simulation, addon test) on every pull request and on pushes to main.
 name: Checks
 
 on:

@@ -33,14 +33,14 @@ read_globals = {
     "GetNormalizedRealmName", "GetNumCrafts", "GetNumGuildMembers", "GetNumTradeSkills", "GetProfessionInfo",
     "GetProfessions", "GetQuestResetTime", "GetRealmName", "GetSendMailItemLink", "GetServerTime", "GetSpellInfo",
     "GetSpellLink", "GetSpellTexture", "GetTime", "GetTitleText", "GetTradeSkillCooldown", "GetTradeSkillInfo",
-    "GetTradeSkillLine", "GetTradeSkillRecipeLink", "GetZoneText", "GuildRoster", "InCombatLockdown", "IsInGuild",
+    "GetTradeSkillLine", "GetTradeSkillRecipeLink", "GetTradeSkillSelectionIndex", "GetZoneText", "GuildRoster", "InCombatLockdown", "IsInGuild",
     "IsQuestFlaggedCompleted", "IsShiftKeyDown", "IsTradeSkillLinked", "MoneyInputFrame_SetCopper", "OpenMailFrame",
     "PlaySound", "RaidNotice_AddMessage", "RegisterAddonMessagePrefix", "SendAddonMessage", "SendMail",
     "SetSendMailMoney", "UnitClass", "UnitIsPlayer", "UnitIsUnit", "UnitLevel", "UnitName", "UnitNameUnmodified",
     "UseContainerItem",
 
     -- frames
-    "ChatFrameUtil", "ChatTypeInfo", "DEFAULT_CHAT_FRAME", "GameTooltip", "ItemRefTooltip", "MailFrame", "Minimap",
+    "ChatFrameUtil", "ChatTypeInfo", "DEFAULT_CHAT_FRAME", "ProfessionsFrame", "TradeSkillFrame", "GameTooltip", "ItemRefTooltip", "MailFrame", "Minimap",
     "RaidWarningFrame", "SendMailCODButton", "SendMailFrame", "SendMailMoney", "SendMailNameEditBox",
     "SendMailSendMoneyButton", "SendMailSubjectEditBox", "UIParent", "UISpecialFrames",
 

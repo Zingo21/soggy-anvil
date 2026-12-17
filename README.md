@@ -48,6 +48,9 @@ Everyone who wants to share or see recipes needs the addon.
 - Hover **any item** in the game (bags, chat links, the auction house) and a "Guild crafters" line shows who can make it,
   online people first.
 - Click a recipe to whisper an online crafter with the item linked. Shift-click links it in chat.
+- The game's own profession window gets a small anvil button at the top. Hover it to see who in the guild can craft
+  the recipe you have selected, the materials, open guild orders for it and whether it's on the wishlist. Click it to
+  open The Soggy Anvil on that recipe, right-click to order it. Shift-drag moves the button.
 - Missing a material? The recipe tooltip shows who has it in shared [Stock](#stock-guild-bank).
 - In **Members**, click someone to see all their recipes. Click the name tag (or press Backspace) to go back.
 - **Mains and alts:** type `/anvil main` on your main. Your other characters show as "alt of ..." in Members and
@@ -189,14 +192,25 @@ SoggyAnvil/
   Guild.lua        attunements, cooldowns, shared stock, wishlist, events, bounties, login reminders
   Quests.lua       the time-gated quest list, reset timers and turn-in tracking
   UI.lua           the main window (sidebar, search, list, tooltips)
+  ProfessionButton.lua  the anvil button on the game's profession window
   Minimap.lua      the minimap button
+tests/
+  run.sh           runs every check (GitHub runs it on each pull request)
+  sync_sim.lua     a fake game and guild channel: logins, logouts, lost messages, mixed versions
+  addon_test.lua   loads every file in a fake game and tries the profession window button
+.luacheckrc        which game functions and globals the addon may use
 ```
 
 - **Testing:** copy the `SoggyAnvil` folder into `World of Warcraft\_forever_\Interface\AddOns\`, then `/reload` after each change.
   `/anvil status` shows what's saved and syncing.
+- **Checks:** every pull request runs `tests/run.sh` on GitHub: luacheck (typos, a forgotten `local`), a check that
+  the `.toc` version went up when anything in `SoggyAnvil/` changed, the sync simulation and the addon test.
+  To run it yourself you need Lua 5.1 and luacheck (Linux or WSL: `sudo apt install lua5.1 lua-check`), then
+  `bash tests/run.sh`. If luacheck says "accessing undefined variable" for a game function you just started
+  using, add its name to `read_globals` in `.luacheckrc`.
 - **Sync protocol:** described at the top of `Core.lua`. Older versions ignore message types they don't know,
   so adding new ones is fine. If you change the format of an existing message, also change `PREFIX` in `Core.lua`
   so old and new versions don't mix data.
 - **Release zip:** zip the `SoggyAnvil` folder itself, so the zip contains `SoggyAnvil\SoggyAnvil.toc`.
 
-**Ideas:** a button on the profession window, an "online crafter" alert.
+**Ideas:** an "online crafter" alert.

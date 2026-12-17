@@ -1120,6 +1120,58 @@ local function LinkTooltip(owner, link, title, extra)
     GameTooltip:Show()
 end
 
+-- The middle of a recipe's tooltip: who can craft it (skill, cooldown, alt of whom) and the materials.
+-- Used by the Recipes list and by the button on the game's profession window (ProfessionButton.lua).
+local function AddRecipeLines(GameTooltip, e)
+    GameTooltip:AddLine(" ")
+    if #e.crafters == 0 then
+        GameTooltip:AddLine("Nobody in the guild has shared this recipe yet.", 0.6, 0.6, 0.6)
+    else
+        GameTooltip:AddLine(InlineIcon(ProfIcon(e.prof)) .. " " .. e.prof .. " - can craft:", C.gold[1], C.gold[2], C.gold[3])
+    end
+    local db = ns.DB()
+    for _, key in ipairs(e.crafters) do
+        local c = db.chars[key]
+        local p = c and c.profs[e.prof]
+        local right = p and ((p.skill or 0) .. "/" .. (p.max or 0)) or ""
+        local cd = c and c.cds and c.cds[e.id or e.name]
+        if cd then right = ns.CooldownText(cd) .. "   " .. right end
+        local main = ns.MainOf(key)
+        local alt = main and (Muted(" (alt of ") .. ColoredName(main) .. Muted(")")) or ""
+        GameTooltip:AddDoubleLine("  " .. ColoredName(key) .. alt, right, 1, 1, 1, 0.7, 0.7, 0.7)
+    end
+    local mats = e.id and ns.RecipeMaterials and ns.RecipeMaterials(e.id, 1)
+    if mats and #mats > 0 then
+        GameTooltip:AddLine(" ")
+        GameTooltip:AddLine("Materials (you have / needed):", C.gold[1], C.gold[2], C.gold[3])
+        local cost, priced, missing = 0, 0, 0
+        for _, m in ipairs(mats) do
+            local enough = m.have >= m.need
+            if not enough then missing = missing + 1 end
+            if m.price then cost, priced = cost + m.price, priced + 1 end
+            local right = ("%d / %d"):format(m.have, m.need)
+            if m.bank > 0 then right = right .. Muted((" (%d in bank)"):format(m.bank)) end
+            if m.price then right = right .. Muted("  " .. ns.MoneyText(m.price)) end
+            GameTooltip:AddDoubleLine("  " .. m.name, right,
+                1, 1, 1, enough and 0.37 or 0.7, enough and 0.83 or 0.7, enough and 0.37 or 0.7)
+            if not enough then
+                local holders, names = ns.StockHolders(m.id), {}
+                for j = 1, math.min(3, #holders) do names[j] = ColoredName(holders[j].key) .. Muted(" " .. holders[j].n) end
+                if #names > 0 then GameTooltip:AddLine("      " .. Muted("in guild stock: ") .. table.concat(names, Muted(", "))) end
+            end
+        end
+        if priced > 0 then
+            GameTooltip:AddDoubleLine("  Cost to craft" .. (priced < #mats and " (some prices unknown)" or ""),
+                ns.MoneyText(cost), 1, 1, 1, 1, 0.82, 0)
+        end
+        if missing == 0 then
+            GameTooltip:AddLine("  You have all the materials", 0.37, 0.83, 0.37)
+        else
+            GameTooltip:AddLine(("  Missing %d of %d materials"):format(missing, #mats), 1, 0.45, 0.45)
+        end
+    end
+end
+
 local function RowOnEnter(self)
     if self.isHeader then
         if self.entry and self.entry.helpSection then self.hover:Show() end -- foldable: show it's clickable
@@ -1297,49 +1349,7 @@ local function RowOnEnter(self)
     end
     if mode == "recipes" then
         LinkTooltip(self, e.id and ("spell:" .. e.id), e.name, function(GameTooltip)
-        GameTooltip:AddLine(" ")
-        GameTooltip:AddLine(InlineIcon(ProfIcon(e.prof)) .. " " .. e.prof .. " - can craft:", C.gold[1], C.gold[2], C.gold[3])
-        local db = ns.DB()
-        for _, key in ipairs(e.crafters) do
-            local c = db.chars[key]
-            local p = c and c.profs[e.prof]
-            local right = p and ((p.skill or 0) .. "/" .. (p.max or 0)) or ""
-            local cd = c and c.cds and c.cds[e.id or e.name]
-            if cd then right = ns.CooldownText(cd) .. "   " .. right end
-            local main = ns.MainOf(key)
-            local alt = main and (Muted(" (alt of ") .. ColoredName(main) .. Muted(")")) or ""
-            GameTooltip:AddDoubleLine("  " .. ColoredName(key) .. alt, right, 1, 1, 1, 0.7, 0.7, 0.7)
-        end
-        local mats = e.id and ns.RecipeMaterials and ns.RecipeMaterials(e.id, 1)
-        if mats and #mats > 0 then
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddLine("Materials (you have / needed):", C.gold[1], C.gold[2], C.gold[3])
-            local cost, priced, missing = 0, 0, 0
-            for _, m in ipairs(mats) do
-                local enough = m.have >= m.need
-                if not enough then missing = missing + 1 end
-                if m.price then cost, priced = cost + m.price, priced + 1 end
-                local right = ("%d / %d"):format(m.have, m.need)
-                if m.bank > 0 then right = right .. Muted((" (%d in bank)"):format(m.bank)) end
-                if m.price then right = right .. Muted("  " .. ns.MoneyText(m.price)) end
-                GameTooltip:AddDoubleLine("  " .. m.name, right,
-                    1, 1, 1, enough and 0.37 or 0.7, enough and 0.83 or 0.7, enough and 0.37 or 0.7)
-                if not enough then
-                    local holders, names = ns.StockHolders(m.id), {}
-                    for j = 1, math.min(3, #holders) do names[j] = ColoredName(holders[j].key) .. Muted(" " .. holders[j].n) end
-                    if #names > 0 then GameTooltip:AddLine("      " .. Muted("in guild stock: ") .. table.concat(names, Muted(", "))) end
-                end
-            end
-            if priced > 0 then
-                GameTooltip:AddDoubleLine("  Cost to craft" .. (priced < #mats and " (some prices unknown)" or ""),
-                    ns.MoneyText(cost), 1, 1, 1, 1, 0.82, 0)
-            end
-            if missing == 0 then
-                GameTooltip:AddLine("  You have all the materials", 0.37, 0.83, 0.37)
-            else
-                GameTooltip:AddLine(("  Missing %d of %d materials"):format(missing, #mats), 1, 0.45, 0.45)
-            end
-        end
+        AddRecipeLines(GameTooltip, e)
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine("Click: whisper an online crafter", 0.6, 0.6, 0.6)
         GameTooltip:AddLine("Right-click: order it", 0.6, 0.6, 0.6)
@@ -2171,6 +2181,80 @@ function ns.ShowUI(search)
         searchBox:SetText(search)
     end
     ns.RefreshUI()
+end
+
+-- A Recipes-list entry for one recipe (spell ID, or name for recipes without one): which profession,
+-- its name, and every guildmate who knows it. fallbackProf names the profession if nobody shared it.
+function ns.RecipeEntry(tok, fallbackProf)
+    local tk = ns.TokenKey(tok)
+    local e = { id = type(tok) == "number" and tok or nil, crafters = {} }
+    local seen, found = {}, nil
+    for _, v in ipairs(ns.VisibleChars()) do
+        for prof, p in pairs(v.c.profs) do
+            for _, t in ipairs(p.recipes or {}) do
+                if ns.TokenKey(t) == tk then
+                    found = found or prof
+                    if not seen[v.key] then
+                        seen[v.key] = true
+                        e.crafters[#e.crafters + 1] = v.key
+                    end
+                    break
+                end
+            end
+        end
+    end
+    -- the name the guild's data uses, so crafters' skill levels are found; else the open profession
+    e.prof = found or fallbackProf or "?"
+    e.name = e.id and (ns.SpellName(e.id) or ("Recipe #" .. e.id)) or tostring(tok)
+    table.sort(e.crafters, SortCrafters)
+    return e
+end
+
+-- The tooltip for a recipe entry outside our window: the game's recipe tooltip, who can craft it,
+-- materials, open guild orders for it and the wishlist, then the `hints` lines.
+function ns.ShowRecipeTip(owner, e, hints)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    LinkTooltip(owner, e.id and ("spell:" .. e.id), e.name, function(GameTooltip)
+        AddRecipeLines(GameTooltip, e)
+        local orders = {}
+        for _, o in ipairs(ns.OrderList and ns.OrderList() or {}) do
+            local active = o.status == "open" or o.status == "accepted" or o.status == "crafted" or o.status == "sent"
+            if active and o.prof ~= ns.MATS and (o.recipe == e.id or (not e.id and o.recipe == e.name)) then
+                orders[#orders + 1] = o
+            end
+        end
+        if #orders > 0 then
+            GameTooltip:AddLine(" ")
+            GameTooltip:AddLine(("Guild orders for this (%d):"):format(#orders), C.gold[1], C.gold[2], C.gold[3])
+            for i = 1, math.min(5, #orders) do
+                local o = orders[i]
+                GameTooltip:AddDoubleLine(("  %s x%d"):format(ns.OrderName(o.from), o.qty or 1), ns.OrderStatusText(o),
+                    1, 1, 1, 0.7, 0.7, 0.7)
+            end
+        end
+        for _, x in ipairs(ns.WishList and ns.WishList() or {}) do
+            if x.w.text:lower() == e.name:lower() then
+                GameTooltip:AddLine(" ")
+                GameTooltip:AddLine("On the guild wishlist, asked by " .. ns.OrderName(x.w.from), C.gold[1], C.gold[2], C.gold[3])
+                break
+            end
+        end
+        if hints and #hints > 0 then
+            GameTooltip:AddLine(" ")
+            for _, h in ipairs(hints) do GameTooltip:AddLine(h, 0.6, 0.6, 0.6) end
+        end
+    end)
+end
+
+function ns.HideRecipeTip()
+    tipOwner, tipExtra = nil, nil
+    GameTooltip:Hide()
+end
+
+-- Right-click on the profession window button: open the window and the order dialog for this recipe.
+function ns.OrderRecipe(e)
+    ns.ShowUI()
+    if ns.OpenOrderDialog then ns.OpenOrderDialog(e) end
 end
 
 function ns.ToggleUI()
